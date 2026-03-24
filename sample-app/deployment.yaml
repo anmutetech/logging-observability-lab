@@ -1,0 +1,103 @@
+# =============================================================================
+# Log Demo Application — Generates structured JSON logs
+# =============================================================================
+# This deployment runs a lightweight Alpine container that emits a random JSON
+# log line every 2 seconds.  The log lines rotate through INFO, WARN, and
+# ERROR levels with realistic messages so students have interesting data to
+# query in Grafana / Loki.
+# =============================================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: log-demo
+  namespace: log-demo-ns
+  labels:
+    app: log-demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: log-demo
+  template:
+    metadata:
+      labels:
+        app: log-demo
+    spec:
+      containers:
+        - name: log-generator
+          image: alpine:3.19
+          command:
+            - /bin/sh
+            - -c
+            - |
+              # -----------------------------------------------------------
+              # Log generator — produces JSON-formatted log lines to stdout
+              # so that Promtail can collect and forward them to Loki.
+              # -----------------------------------------------------------
+              HOSTNAME=$(hostname)
+              SEQ=0
+
+              while true; do
+                SEQ=$((SEQ + 1))
+
+                # Pick a random number 0-9 to decide log level & message
+                RAND=$(( $(date +%s%N 2>/dev/null || date +%s) % 10 ))
+
+                case $RAND in
+                  0)
+                    LEVEL="ERROR"
+                    MSG="Payment processing failed — gateway timeout"
+                    ;;
+                  1)
+                    LEVEL="ERROR"
+                    MSG="Database connection lost — retrying in 5s"
+                    ;;
+                  2)
+                    LEVEL="WARN"
+                    MSG="High memory usage detected — 89% utilised"
+                    ;;
+                  3)
+                    LEVEL="WARN"
+                    MSG="Request latency above threshold — 1200ms"
+                    ;;
+                  4)
+                    LEVEL="INFO"
+                    MSG="Processing order #$(( RANDOM % 90000 + 10000 ))"
+                    ;;
+                  5)
+                    LEVEL="INFO"
+                    MSG="User login successful — user_id=$(( RANDOM % 9000 + 1000 ))"
+                    ;;
+                  6)
+                    LEVEL="INFO"
+                    MSG="Inventory sync completed — 347 items updated"
+                    ;;
+                  7)
+                    LEVEL="INFO"
+                    MSG="Email notification sent — order confirmation"
+                    ;;
+                  8)
+                    LEVEL="INFO"
+                    MSG="Health check passed — all dependencies healthy"
+                    ;;
+                  9)
+                    LEVEL="WARN"
+                    MSG="Rate limit approaching — 450/500 requests this minute"
+                    ;;
+                esac
+
+                TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+                # Emit a structured JSON log line
+                echo "{\"timestamp\":\"${TIMESTAMP}\",\"level\":\"${LEVEL}\",\"message\":\"${MSG}\",\"host\":\"${HOSTNAME}\",\"seq\":${SEQ}}"
+
+                sleep 2
+              done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi

@@ -1,0 +1,48 @@
+# =============================================================================
+# Promtail Helm Values — Lab Configuration
+# =============================================================================
+# Promtail is a log collection agent that runs as a DaemonSet (one pod per
+# node).  It discovers pods via the Kubernetes API, tails their log files,
+# and pushes log streams to Loki.
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Client configuration — where Promtail sends collected logs.
+# The URL points to the Loki gateway service inside the monitoring namespace.
+# ---------------------------------------------------------------------------
+config:
+  clients:
+    # Loki push endpoint.  "loki-gateway" is the service created by the Loki
+    # Helm chart's gateway component.  Change this if you customised the
+    # Loki release name or namespace.
+    - url: http://loki-gateway.monitoring.svc.cluster.local/loki/api/v1/push
+
+  # -------------------------------------------------------------------------
+  # Scrape configuration — tells Promtail which logs to collect and how to
+  # label them.  The default Kubernetes SD config discovers all pod logs
+  # automatically.
+  # -------------------------------------------------------------------------
+  snippets:
+    # Add useful pipeline stages to extract structured metadata from JSON logs.
+    pipelineStages:
+      # If the log line is valid JSON, parse it and promote fields to labels.
+      - cri: {}
+      - json:
+          expressions:
+            level: level
+            message: message
+      # Map the extracted "level" field to a Loki label so you can filter
+      # with {level="ERROR"} in LogQL.
+      - labels:
+          level:
+
+# ---------------------------------------------------------------------------
+# Resource requests / limits — keep them small for the lab.
+# ---------------------------------------------------------------------------
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
