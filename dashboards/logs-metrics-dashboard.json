@@ -1,118 +1,76 @@
 {
-  "__inputs": [
-    {
-      "name": "DS_LOKI",
-      "label": "Loki",
-      "description": "Loki datasource",
-      "type": "datasource",
-      "pluginId": "loki",
-      "pluginName": "Loki"
-    },
-    {
-      "name": "DS_PROMETHEUS",
-      "label": "Prometheus",
-      "description": "Prometheus datasource (optional)",
-      "type": "datasource",
-      "pluginId": "prometheus",
-      "pluginName": "Prometheus"
-    }
-  ],
-  "__requires": [
-    {
-      "type": "grafana",
-      "id": "grafana",
-      "name": "Grafana",
-      "version": "10.0.0"
-    },
-    {
-      "type": "datasource",
-      "id": "loki",
-      "name": "Loki",
-      "version": "1.0.0"
-    },
-    {
-      "type": "datasource",
-      "id": "prometheus",
-      "name": "Prometheus",
-      "version": "1.0.0"
-    }
-  ],
-  "id": null,
-  "uid": "logging-observability-lab",
-  "title": "Logging & Observability Lab",
-  "description": "PLG Stack lab dashboard — log volume, error tracking, and container metrics",
-  "tags": ["logging", "loki", "observability", "lab"],
-  "timezone": "browser",
-  "schemaVersion": 39,
-  "version": 1,
-  "refresh": "10s",
-  "time": {
-    "from": "now-1h",
-    "to": "now"
+  "annotations": {
+    "list": []
   },
+  "description": "ShopStream E-Commerce — Centralized logging dashboard for order processing, payment failures, and resource correlation.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
   "panels": [
     {
-      "id": 1,
-      "title": "Log Volume Over Time",
-      "description": "Total number of log lines per minute from the log-demo-ns namespace, broken down by log level.",
+      "title": "Order Log Volume by Service",
+      "description": "Shows how many log lines each ShopStream microservice is producing per minute. A sudden spike in one service (e.g. payment-service) often signals trouble.",
       "type": "timeseries",
-      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 0 },
-      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "id": 1,
+      "datasource": { "type": "loki", "uid": "loki" },
       "targets": [
         {
-          "refId": "A",
-          "expr": "sum by (level) (count_over_time({namespace=\"log-demo-ns\"} | json [1m]))",
-          "legendFormat": "{{ level }}"
+          "expr": "sum by (service) (count_over_time({namespace=\"shopstream-ns\"} | json [1m]))",
+          "legendFormat": "{{service}}",
+          "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 40,
-            "stacking": { "mode": "normal" }
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 30,
+            "stacking": { "mode": "normal", "group": "A" },
+            "pointSize": 5,
+            "showPoints": "never"
           },
           "color": { "mode": "palette-classic" },
           "unit": "short"
         },
         "overrides": [
           {
-            "matcher": { "id": "byName", "options": "ERROR" },
-            "properties": [
-              { "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }
-            ]
+            "matcher": { "id": "byName", "options": "order-service" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "blue", "mode": "fixed" } }]
           },
           {
-            "matcher": { "id": "byName", "options": "WARN" },
-            "properties": [
-              { "id": "color", "value": { "fixedColor": "orange", "mode": "fixed" } }
-            ]
+            "matcher": { "id": "byName", "options": "payment-service" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }]
           },
           {
-            "matcher": { "id": "byName", "options": "INFO" },
-            "properties": [
-              { "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }
-            ]
+            "matcher": { "id": "byName", "options": "inventory-service" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "orange", "mode": "fixed" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "shipping-service" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "purple", "mode": "fixed" } }]
           }
         ]
       },
       "options": {
-        "tooltip": { "mode": "multi" },
-        "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["sum"] }
+        "tooltip": { "mode": "multi", "sort": "desc" },
+        "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["sum", "mean"] }
       }
     },
     {
-      "id": 2,
-      "title": "Error Logs",
-      "description": "Live stream of ERROR-level log lines from the log-demo-ns namespace. Use this panel to spot failures in real time.",
+      "title": "Error Logs — Failed Orders",
+      "description": "Live stream of ERROR-level logs from the ShopStream namespace. Expand any row to see the full JSON payload including order_id and customer_id.",
       "type": "logs",
-      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 10 },
-      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 0 },
+      "id": 2,
+      "datasource": { "type": "loki", "uid": "loki" },
       "targets": [
         {
-          "refId": "A",
-          "expr": "{namespace=\"log-demo-ns\"} | json | level = \"ERROR\"",
-          "legendFormat": ""
+          "expr": "{namespace=\"shopstream-ns\"} | json | level = \"ERROR\"",
+          "refId": "A"
         }
       ],
       "options": {
@@ -127,38 +85,82 @@
       }
     },
     {
-      "id": 3,
-      "title": "Container CPU Usage (log-demo pods)",
-      "description": "CPU usage of the log-demo pods reported by Prometheus. This panel demonstrates correlating metrics with logs — if you see a CPU spike here, switch to the Error Logs panel to investigate what happened at that time.",
+      "title": "Payment Failures Over Time",
+      "description": "Tracks the rate of payment-service ERROR logs over 5-minute windows. During Black Friday, this panel would have shown the spike that cost ShopStream $2.3M.",
       "type": "timeseries",
-      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 22 },
-      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "id": 3,
+      "datasource": { "type": "loki", "uid": "loki" },
       "targets": [
         {
-          "refId": "A",
-          "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"log-demo-ns\", container!=\"\"}[5m]))",
-          "legendFormat": "{{ pod }}"
+          "expr": "sum(count_over_time({namespace=\"shopstream-ns\"} | json | service = \"payment-service\" | level = \"ERROR\" [5m]))",
+          "legendFormat": "Payment Errors",
+          "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "custom": {
             "drawStyle": "line",
+            "lineInterpolation": "smooth",
             "fillOpacity": 15,
-            "lineWidth": 2
+            "lineWidth": 2,
+            "pointSize": 5,
+            "showPoints": "never"
           },
-          "color": { "mode": "palette-classic" },
+          "color": { "fixedColor": "red", "mode": "fixed" },
           "unit": "short"
         },
         "overrides": []
       },
       "options": {
-        "tooltip": { "mode": "multi" },
+        "tooltip": { "mode": "single" },
+        "legend": { "displayMode": "list", "placement": "bottom" }
+      }
+    },
+    {
+      "title": "Container CPU Usage (shopstream-ns)",
+      "description": "Prometheus metric showing CPU consumption of ShopStream pods. Correlate CPU spikes with error log spikes to find root causes — e.g. a CPU spike in payment-service at the same time as payment failures likely means resource starvation.",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "id": 4,
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"shopstream-ns\"}[5m]))",
+          "legendFormat": "{{pod}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 20,
+            "lineWidth": 2,
+            "pointSize": 5,
+            "showPoints": "never"
+          },
+          "color": { "mode": "palette-classic" },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": { "mode": "multi", "sort": "desc" },
         "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "max"] }
       }
     }
   ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "tags": ["shopstream", "logging", "observability", "e-commerce"],
   "templating": { "list": [] },
-  "annotations": { "list": [] },
-  "links": []
+  "time": { "from": "now-30m", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "ShopStream — Logs & Metrics Dashboard",
+  "uid": "shopstream-logs-metrics",
+  "version": 1
 }

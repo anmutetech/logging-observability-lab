@@ -1,29 +1,35 @@
 # =============================================================================
-# Loki Helm Values — Lab Configuration
+# Loki Configuration — ShopStream E-Commerce Platform
 # =============================================================================
-# This file configures Loki in single-binary mode with local filesystem storage.
-# This setup is ideal for learning and development. For production workloads
-# you would use S3-backed storage and a microservices deployment mode.
+# ShopStream chose single-binary mode because:
+#   - We're a growing startup; we don't need a distributed cluster yet.
+#   - Single-binary keeps the deployment simple for our SRE team of 3.
+#   - Filesystem storage is fine while our daily log volume is under 50 GB.
+#   - When we outgrow this, we can switch to S3-backed storage without
+#     changing our LogQL queries or Grafana dashboards.
+#
+# TSDB (Time Series Database) is the modern Loki index format that replaced
+# BoltDB. It gives us faster queries when filtering by labels like
+# "service" or "order_id".
 # =============================================================================
-
-# ---------------------------------------------------------------------------
-# Deployment mode: run all Loki components in a single process.
-# Options: "single-binary", "simple-scalable", "distributed"
-# We use single-binary to keep the lab simple and resource-friendly.
-# ---------------------------------------------------------------------------
-deploymentMode: SingleBinary
 
 loki:
-  # Disable multi-tenant authentication so every query works without an
-  # X-Scope-OrgID header.  In production you would enable this.
-  auth_enabled: false
-
+  # Run all Loki components (ingester, querier, compactor) in one process.
+  # This is the simplest way to get started — perfect for a lab or small
+  # production workload like ShopStream's current traffic.
   commonConfig:
-    # Number of copies of each log chunk.  With a single replica there is
-    # no one to replicate to, so set this to 1.
     replication_factor: 1
 
-  # Schema configuration tells Loki how to store and index log data.
+  # "single binary" = everything in one pod (no microservices mode).
+  deploymentMode: SingleBinary
+
+  # Disable multi-tenant mode. ShopStream is the only tenant, so we don't
+  # need the complexity of tenant-aware routing.
+  auth_enabled: false
+
+  storage:
+    type: filesystem
+
   schemaConfig:
     configs:
       - from: "2024-01-01"
@@ -34,44 +40,18 @@ loki:
           prefix: index_
           period: 24h
 
-  # Use the local filesystem for chunk and index storage.
-  # This avoids the need for an S3 bucket in the lab environment.
-  storage:
-    type: filesystem
-
-# ---------------------------------------------------------------------------
-# Single-binary replica count.  One is enough for a lab.
-# ---------------------------------------------------------------------------
 singleBinary:
   replicas: 1
-  persistence:
-    size: 10Gi
 
-# ---------------------------------------------------------------------------
-# Disable components that are not needed in single-binary mode.
-# ---------------------------------------------------------------------------
+# Loki ships with a built-in gateway (nginx). We don't need it for this lab
+# because Grafana talks directly to the Loki service inside the cluster.
+gateway:
+  enabled: false
+
+# Disable extra read/write/backend pods — single-binary handles everything.
 read:
   replicas: 0
 write:
   replicas: 0
 backend:
   replicas: 0
-
-# ---------------------------------------------------------------------------
-# Gateway — the nginx reverse-proxy in front of Loki.
-# We keep it enabled so Promtail can reach Loki via the "loki" service name.
-# ---------------------------------------------------------------------------
-gateway:
-  enabled: true
-
-# ---------------------------------------------------------------------------
-# Disable the self-monitoring test job so the install stays clean.
-# ---------------------------------------------------------------------------
-test:
-  enabled: false
-
-# ---------------------------------------------------------------------------
-# Disable minio sub-chart — we are using local filesystem storage.
-# ---------------------------------------------------------------------------
-minio:
-  enabled: false

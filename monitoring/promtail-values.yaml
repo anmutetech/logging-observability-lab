@@ -1,48 +1,64 @@
 # =============================================================================
-# Promtail Helm Values — Lab Configuration
+# Promtail Configuration — ShopStream E-Commerce Platform
 # =============================================================================
-# Promtail is a log collection agent that runs as a DaemonSet (one pod per
-# node).  It discovers pods via the Kubernetes API, tails their log files,
-# and pushes log streams to Loki.
+# Promtail runs as a DaemonSet — one pod on every node in the cluster.
+# Think of it as a fleet of delivery trucks: each truck picks up logs from
+# every container on its node and ships them to Loki (the warehouse).
+#
+# Why pipeline stages matter for ShopStream:
+#   Our microservices (order-service, payment-service, inventory-service,
+#   shipping-service) all write structured JSON logs. The pipeline below
+#   extracts key fields so we can filter in Grafana without full-text search.
+#   For example:
+#     {namespace="shopstream-ns"} | json | service="payment-service" | level="ERROR"
+#   This query is fast because "service" and "level" are extracted labels.
 # =============================================================================
 
-# ---------------------------------------------------------------------------
-# Client configuration — where Promtail sends collected logs.
-# The URL points to the Loki gateway service inside the monitoring namespace.
-# ---------------------------------------------------------------------------
 config:
   clients:
-    # Loki push endpoint.  "loki-gateway" is the service created by the Loki
-    # Helm chart's gateway component.  Change this if you customised the
-    # Loki release name or namespace.
+    # Tell Promtail where to send logs. This URL points to the Loki service
+    # inside the cluster (installed via the Loki Helm chart).
     - url: http://loki-gateway.monitoring.svc.cluster.local/loki/api/v1/push
 
-  # -------------------------------------------------------------------------
-  # Scrape configuration — tells Promtail which logs to collect and how to
-  # label them.  The default Kubernetes SD config discovers all pod logs
-  # automatically.
-  # -------------------------------------------------------------------------
   snippets:
-    # Add useful pipeline stages to extract structured metadata from JSON logs.
     pipelineStages:
-      # If the log line is valid JSON, parse it and promote fields to labels.
+      # -----------------------------------------------------------------------
+      # Stage 1: CRI parsing
+      # Kubernetes wraps every container's stdout in CRI (Container Runtime
+      # Interface) format. This stage unwraps that layer so we get the raw
+      # JSON log line our app emitted.
+      # -----------------------------------------------------------------------
       - cri: {}
+
+      # -----------------------------------------------------------------------
+      # Stage 2: JSON extraction
+      # Pull structured fields out of the JSON log body. These become Loki
+      # labels that you can filter on in LogQL queries.
+      #
+      # Fields extracted:
+      #   level      — INFO / WARN / ERROR (for severity filtering)
+      #   service    — which microservice emitted the log (order-service, etc.)
+      #   order_id   — the unique order identifier (for tracing a single order)
+      #   customer_id — the customer identifier (for customer-specific debugging)
+      # -----------------------------------------------------------------------
       - json:
           expressions:
             level: level
-            message: message
-      # Map the extracted "level" field to a Loki label so you can filter
-      # with {level="ERROR"} in LogQL.
+            service: service
+            order_id: order_id
+            customer_id: customer_id
+
+      # -----------------------------------------------------------------------
+      # Stage 3: Label assignment
+      # Promote the extracted values to Loki labels. This is what makes
+      # queries like {service="payment-service"} possible.
+      #
+      # NOTE: Be selective about which fields become labels. High-cardinality
+      # labels (like order_id) are great for ad-hoc searches but can increase
+      # Loki's index size. For ShopStream's current volume this is fine.
+      # -----------------------------------------------------------------------
       - labels:
           level:
-
-# ---------------------------------------------------------------------------
-# Resource requests / limits — keep them small for the lab.
-# ---------------------------------------------------------------------------
-resources:
-  requests:
-    cpu: 50m
-    memory: 64Mi
-  limits:
-    cpu: 200m
-    memory: 128Mi
+          service:
+          order_id:
+          customer_id:

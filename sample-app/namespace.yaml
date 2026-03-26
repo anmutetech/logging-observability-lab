@@ -1,6 +1,7 @@
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: log-demo-ns
+  name: shopstream-ns
   labels:
+    app: shopstream
     purpose: logging-lab

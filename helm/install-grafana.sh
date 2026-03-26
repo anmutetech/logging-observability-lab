@@ -1,39 +1,38 @@
 #!/usr/bin/env bash
+# =============================================================================
+# Install Grafana — ShopStream's Observability Dashboard
+# =============================================================================
+# Grafana is the single pane of glass for the ShopStream SRE team. Instead of
+# grepping through logs on 47 different pods, the team opens one browser tab
+# and searches all logs with LogQL.
+#
+# This script installs Grafana with:
+#   - The Loki datasource pre-configured (so logs are available immediately)
+#   - The Prometheus datasource (for CPU/memory metrics alongside logs)
+#   - Sidecar enabled to auto-load dashboard ConfigMaps
+# =============================================================================
+
 set -euo pipefail
 
-###############################################################################
-# install-grafana.sh — Install Grafana with a LoadBalancer service
-###############################################################################
-
-echo "==> Adding Grafana Helm chart repository..."
+echo "--- Adding Grafana Helm repository ---"
 helm repo add grafana https://grafana.github.io/helm-charts
-
-echo "==> Updating Helm repositories..."
 helm repo update
 
-echo "==> Installing Grafana..."
-helm install grafana grafana/grafana \
-  -n monitoring \
+echo "--- Installing Grafana into the monitoring namespace ---"
+helm upgrade --install grafana grafana/grafana \
+  --namespace monitoring \
   --create-namespace \
-  --set service.type=LoadBalancer \
-  --set adminPassword=admin
+  --set adminPassword='ShopStream2024!' \
+  --set sidecar.datasources.enabled=true \
+  --set sidecar.dashboards.enabled=true \
+  --wait
 
-echo "==> Waiting for Grafana pod to become ready (timeout 120s)..."
-kubectl wait --for=condition=ready pod \
-  -l app.kubernetes.io/name=grafana \
-  -n monitoring \
-  --timeout=120s
-
+echo "--- Grafana installed successfully! ---"
 echo ""
-echo "============================================="
-echo "  Grafana installed successfully!"
-echo "============================================="
-echo ""
-echo "Retrieve the Grafana LoadBalancer URL:"
-echo "  kubectl get svc grafana -n monitoring -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'"
-echo ""
-echo "Default credentials:"
+echo "Access Grafana:"
+echo "  kubectl port-forward -n monitoring svc/grafana 3000:80"
+echo "  Open http://localhost:3000"
 echo "  Username: admin"
-echo "  Password: admin"
+echo "  Password: ShopStream2024!"
 echo ""
-echo "NOTE: It may take 1-2 minutes for the AWS LoadBalancer DNS to become reachable."
+echo "The Loki datasource and ShopStream dashboard will load automatically."

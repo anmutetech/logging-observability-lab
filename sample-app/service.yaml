@@ -1,16 +1,16 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: log-demo
-  namespace: log-demo-ns
+  name: shopstream-orders
+  namespace: shopstream-ns
   labels:
-    app: log-demo
+    app: shopstream-orders
 spec:
   type: ClusterIP
   selector:
-    app: log-demo
+    app: shopstream-orders
   ports:
     - name: http
       port: 80
-      targetPort: 80
+      targetPort: 8080
       protocol: TCP

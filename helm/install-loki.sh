@@ -1,35 +1,27 @@
 #!/usr/bin/env bash
+# =============================================================================
+# Install Loki — ShopStream's Centralized Log Warehouse
+# =============================================================================
+# This script installs Loki into the "monitoring" namespace using the official
+# Grafana Helm chart. Loki is where ALL ShopStream logs end up — every order,
+# payment, inventory, and shipping log from every pod gets stored here.
+#
+# Before this, the ShopStream team had to SSH into individual pods and grep
+# through local files. With Loki, they can search everything from Grafana.
+# =============================================================================
+
 set -euo pipefail
 
-###############################################################################
-# install-loki.sh — Install Loki and Promtail into the monitoring namespace
-###############################################################################
-
-echo "==> Adding Grafana Helm chart repository..."
+echo "--- Adding Grafana Helm repository ---"
 helm repo add grafana https://grafana.github.io/helm-charts
-
-echo "==> Updating Helm repositories..."
 helm repo update
 
-echo "==> Installing Loki (log aggregation engine)..."
-helm install loki grafana/loki \
-  -f monitoring/loki-values.yaml \
-  -n monitoring \
-  --create-namespace
+echo "--- Installing Loki into the monitoring namespace ---"
+helm upgrade --install loki grafana/loki \
+  --namespace monitoring \
+  --create-namespace \
+  -f ../monitoring/loki-values.yaml \
+  --wait
 
-echo "==> Installing Promtail (log collection agent)..."
-helm install promtail grafana/promtail \
-  -f monitoring/promtail-values.yaml \
-  -n monitoring
-
-echo ""
-echo "============================================="
-echo "  Loki + Promtail installed successfully!"
-echo "============================================="
-echo ""
-echo "Loki is now accepting log streams in the 'monitoring' namespace."
-echo "Promtail is running as a DaemonSet and will ship pod logs to Loki."
-echo ""
-echo "Verify the pods are running:"
-echo "  kubectl get pods -n monitoring -l app.kubernetes.io/name=loki"
-echo "  kubectl get pods -n monitoring -l app.kubernetes.io/name=promtail"
+echo "--- Loki installed successfully! ---"
+echo "ShopStream logs will be stored and indexed here."

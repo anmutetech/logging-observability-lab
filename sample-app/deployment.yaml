@@ -1,103 +1,109 @@
-# =============================================================================
-# Log Demo Application — Generates structured JSON logs
-# =============================================================================
-# This deployment runs a lightweight Alpine container that emits a random JSON
-# log line every 2 seconds.  The log lines rotate through INFO, WARN, and
-# ERROR levels with realistic messages so students have interesting data to
-# query in Grafana / Loki.
-# =============================================================================
-
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: log-demo
-  namespace: log-demo-ns
+  name: shopstream-orders
+  namespace: shopstream-ns
   labels:
-    app: log-demo
+    app: shopstream-orders
 spec:
   replicas: 2
   selector:
     matchLabels:
-      app: log-demo
+      app: shopstream-orders
   template:
     metadata:
       labels:
-        app: log-demo
+        app: shopstream-orders
     spec:
       containers:
-        - name: log-generator
+        - name: shopstream-orders
           image: alpine:3.19
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "32Mi"
+            limits:
+              cpu: "100m"
+              memory: "64Mi"
           command:
             - /bin/sh
             - -c
             - |
-              # -----------------------------------------------------------
-              # Log generator — produces JSON-formatted log lines to stdout
-              # so that Promtail can collect and forward them to Loki.
-              # -----------------------------------------------------------
-              HOSTNAME=$(hostname)
-              SEQ=0
+              # ------------------------------------------------------------------
+              # ShopStream Order Simulator
+              # Generates realistic e-commerce JSON logs every 2 seconds.
+              # Each log entry looks like something a real microservice would emit
+              # so you can practise LogQL queries against meaningful data.
+              # ------------------------------------------------------------------
+
+              random_id() {
+                head -c 4 /dev/urandom | od -An -tx4 | tr -d ' '
+              }
+
+              random_num() {
+                # random number between $1 and $2
+                awk -v min="$1" -v max="$2" 'BEGIN{srand(); printf "%d", min+rand()*(max-min)}'
+              }
+
+              SERVICES="order-service payment-service inventory-service shipping-service"
 
               while true; do
-                SEQ=$((SEQ + 1))
+                TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+                ORD="ORD-$(random_id)"
+                CUST="C-$(random_id)"
+                SKU="SKU-$(random_id)"
+                TRACK="FX$(random_id)$(random_id)"
+                CARD_OK="4532"
+                CARD_FAIL="8901"
+                AMOUNT="$(random_num 15 499).$(random_num 10 99)"
+                ITEMS="$(random_num 1 12)"
 
-                # Pick a random number 0-9 to decide log level & message
-                RAND=$(( $(date +%s%N 2>/dev/null || date +%s) % 10 ))
+                ROLL=$(random_num 1 100)
 
-                case $RAND in
-                  0)
-                    LEVEL="ERROR"
-                    MSG="Payment processing failed — gateway timeout"
-                    ;;
-                  1)
-                    LEVEL="ERROR"
-                    MSG="Database connection lost — retrying in 5s"
-                    ;;
-                  2)
-                    LEVEL="WARN"
-                    MSG="High memory usage detected — 89% utilised"
-                    ;;
-                  3)
-                    LEVEL="WARN"
-                    MSG="Request latency above threshold — 1200ms"
-                    ;;
-                  4)
-                    LEVEL="INFO"
-                    MSG="Processing order #$(( RANDOM % 90000 + 10000 ))"
-                    ;;
-                  5)
-                    LEVEL="INFO"
-                    MSG="User login successful — user_id=$(( RANDOM % 9000 + 1000 ))"
-                    ;;
-                  6)
-                    LEVEL="INFO"
-                    MSG="Inventory sync completed — 347 items updated"
-                    ;;
-                  7)
-                    LEVEL="INFO"
-                    MSG="Email notification sent — order confirmation"
-                    ;;
-                  8)
-                    LEVEL="INFO"
-                    MSG="Health check passed — all dependencies healthy"
-                    ;;
-                  9)
-                    LEVEL="WARN"
-                    MSG="Rate limit approaching — 450/500 requests this minute"
-                    ;;
-                esac
+                if [ "$ROLL" -le 40 ]; then
+                  # --- INFO: Order placed (order-service) ---
+                  echo "{\"timestamp\":\"${TS}\",\"level\":\"INFO\",\"service\":\"order-service\",\"order_id\":\"${ORD}\",\"customer_id\":\"${CUST}\",\"message\":\"Order ${ORD} placed by customer ${CUST} — ${ITEMS} items, total \$${AMOUNT}\"}"
 
-                TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+                elif [ "$ROLL" -le 55 ]; then
+                  # --- INFO: Payment processed (payment-service) ---
+                  echo "{\"timestamp\":\"${TS}\",\"level\":\"INFO\",\"service\":\"payment-service\",\"order_id\":\"${ORD}\",\"customer_id\":\"${CUST}\",\"message\":\"Payment processed for ${ORD} via Stripe — card ending ${CARD_OK}\"}"
 
-                # Emit a structured JSON log line
-                echo "{\"timestamp\":\"${TIMESTAMP}\",\"level\":\"${LEVEL}\",\"message\":\"${MSG}\",\"host\":\"${HOSTNAME}\",\"seq\":${SEQ}}"
+                elif [ "$ROLL" -le 65 ]; then
+                  # --- INFO: Inventory reserved (inventory-service) ---
+                  echo "{\"timestamp\":\"${TS}\",\"level\":\"INFO\",\"service\":\"inventory-service\",\"order_id\":\"${ORD}\",\"customer_id\":\"${CUST}\",\"message\":\"Inventory reserved for ${ORD} — warehouse: US-EAST-1\"}"
+
+                elif [ "$ROLL" -le 73 ]; then
+                  # --- INFO: Shipping label (shipping-service) ---
+                  echo "{\"timestamp\":\"${TS}\",\"level\":\"INFO\",\"service\":\"shipping-service\",\"order_id\":\"${ORD}\",\"customer_id\":\"${CUST}\",\"message\":\"Shipping label generated for ${ORD} — carrier: FedEx, tracking: ${TRACK}\"}"
+
+                elif [ "$ROLL" -le 80 ]; then
+                  # --- WARN: Payment retry (payment-service) ---
+                  echo "{\"timestamp\":\"${TS}\",\"level\":\"WARN\",\"service\":\"payment-service\",\"order_id\":\"${ORD}\",\"customer_id\":\"${CUST}\",\"message\":\"Payment retry #2 for ${ORD} — gateway timeout, retrying in 5s\"}"
+
+                elif [ "$ROLL" -le 85 ]; then
+                  # --- WARN: Inventory low (inventory-service) ---
+                  echo "{\"timestamp\":\"${TS}\",\"level\":\"WARN\",\"service\":\"inventory-service\",\"order_id\":\"${ORD}\",\"customer_id\":\"${CUST}\",\"message\":\"Inventory low for ${SKU} — only 3 units remaining\"}"
+
+                elif [ "$ROLL" -le 90 ]; then
+                  # --- WARN: Cart abandoned (order-service) ---
+                  echo "{\"timestamp\":\"${TS}\",\"level\":\"WARN\",\"service\":\"order-service\",\"order_id\":\"${ORD}\",\"customer_id\":\"${CUST}\",\"message\":\"Cart abandoned by customer ${CUST} after 15 minutes — \$89.99 value\"}"
+
+                elif [ "$ROLL" -le 94 ]; then
+                  # --- ERROR: Payment failed (payment-service) ---
+                  echo "{\"timestamp\":\"${TS}\",\"level\":\"ERROR\",\"service\":\"payment-service\",\"order_id\":\"${ORD}\",\"customer_id\":\"${CUST}\",\"message\":\"Payment failed for ${ORD} — insufficient funds, card ending ${CARD_FAIL}\"}"
+
+                elif [ "$ROLL" -le 97 ]; then
+                  # --- ERROR: Order stuck (order-service) ---
+                  echo "{\"timestamp\":\"${TS}\",\"level\":\"ERROR\",\"service\":\"order-service\",\"order_id\":\"${ORD}\",\"customer_id\":\"${CUST}\",\"message\":\"Order ${ORD} stuck in processing for 120s — database connection pool exhausted\"}"
+
+                elif [ "$ROLL" -le 99 ]; then
+                  # --- ERROR: Shipping API timeout (shipping-service) ---
+                  echo "{\"timestamp\":\"${TS}\",\"level\":\"ERROR\",\"service\":\"shipping-service\",\"order_id\":\"${ORD}\",\"customer_id\":\"${CUST}\",\"message\":\"Shipping API timeout for ${ORD} — FedEx API returned 503\"}"
+
+                else
+                  # --- ERROR: Inventory sync failed (inventory-service) ---
+                  echo "{\"timestamp\":\"${TS}\",\"level\":\"ERROR\",\"service\":\"inventory-service\",\"order_id\":\"${ORD}\",\"customer_id\":\"${CUST}\",\"message\":\"Inventory sync failed — warehouse US-WEST-2 unreachable, last sync 5min ago\"}"
+                fi
 
                 sleep 2
               done
-          resources:
-            requests:
-              cpu: 10m
-              memory: 16Mi
-            limits:
-              cpu: 50m
-              memory: 32Mi
